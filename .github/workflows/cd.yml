@@ -1,0 +1,64 @@
+# CD - a cada merge na main: valida (CI) e executa o pipeline completo na AWS.
+# Também pode ser disparado manualmente (aba Actions > Run workflow).
+name: CD - Deploy e Execução do Lakehouse
+
+on:
+  push:
+    branches: [main]
+    paths-ignore: ["docs/**", "**.md"]
+  workflow_dispatch:
+    inputs:
+      etapa_inicial:
+        description: "Etapa a partir da qual executar"
+        type: choice
+        default: bootstrap
+        options: [bootstrap, legado, raw, glue, catalog, curated, quality]
+      ingestao_ts:
+        description: "Carga Raw existente (obrigatório só se começar em glue)"
+        required: false
+
+concurrency:
+  group: lakehouse-financeiro   # nunca duas execuções ao mesmo tempo
+  cancel-in-progress: false
+
+jobs:
+  ci:
+    uses: ./.github/workflows/ci.yml
+
+  deploy:
+    needs: ci
+    runs-on: ubuntu-latest
+    environment: producao        # permite exigir aprovação manual (opcional)
+    env:
+      LAKEHOUSE_BUCKET: ${{ vars.LAKEHOUSE_BUCKET }}
+      AWS_REGION: ${{ vars.AWS_REGION }}
+      GLUE_ROLE_ARN: ${{ vars.GLUE_ROLE_ARN }}
+      ATHENA_WORKGROUP: primary
+      PYTHONPATH: src
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.10"
+          cache: pip
+
+      - run: pip install -r requirements.txt
+
+      - name: Credenciais AWS
+        uses: aws-actions/configure-aws-credentials@v4
+        with:
+          aws-access-key-id: ${{ secrets.AWS_ACCESS_KEY_ID }}
+          aws-secret-access-key: ${{ secrets.AWS_SECRET_ACCESS_KEY }}
+          aws-session-token: ${{ secrets.AWS_SESSION_TOKEN }}   # só no AWS Academy
+          aws-region: ${{ vars.AWS_REGION }}
+
+      - name: Executar pipeline (Legado -> Raw -> Trusted -> Curated)
+        run: |
+          ETAPA="${{ inputs.etapa_inicial || 'bootstrap' }}"
+          TS="${{ inputs.ingestao_ts }}"
+          if [ -n "$TS" ]; then
+            python -m lakehouse.pipeline --from "$ETAPA" --ingestao-ts "$TS"
+          else
+            python -m lakehouse.pipeline --from "$ETAPA"
+          fi

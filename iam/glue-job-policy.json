@@ -1,0 +1,24 @@
+{
+  "Version": "2012-10-17",
+  "Statement": [
+    {
+      "Sid": "LerRawEScripts",
+      "Effect": "Allow",
+      "Action": ["s3:GetObject", "s3:ListBucket"],
+      "Resource": [
+        "arn:aws:s3:::NOME_DO_BUCKET",
+        "arn:aws:s3:::NOME_DO_BUCKET/raw/*",
+        "arn:aws:s3:::NOME_DO_BUCKET/scripts/*"
+      ]
+    },
+    {
+      "Sid": "GravarTrustedETemp",
+      "Effect": "Allow",
+      "Action": ["s3:GetObject", "s3:PutObject", "s3:DeleteObject"],
+      "Resource": [
+        "arn:aws:s3:::NOME_DO_BUCKET/trusted/*",
+        "arn:aws:s3:::NOME_DO_BUCKET/scripts/tmp/*"
+      ]
+    }
+  ]
+}

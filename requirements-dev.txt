@@ -1,0 +1,5 @@
+-r requirements.txt
+pytest>=8.0
+ruff>=0.5
+sqlfluff>=3.0
+pyspark==3.3.2  # mesma versão do Spark no AWS Glue 4.0

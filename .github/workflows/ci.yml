@@ -1,0 +1,39 @@
+# CI - roda em todo Pull Request e também é chamado pelo CD antes do deploy.
+name: CI - Validação
+
+on:
+  pull_request:
+  workflow_call:
+
+jobs:
+  validar:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.10"   # mesma versão do Python no AWS Glue 4.0
+          cache: pip
+
+      - uses: actions/setup-java@v4  # necessário para o PySpark dos testes
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - name: Instalar dependências
+        run: pip install -r requirements-dev.txt
+
+      - name: 1. Sintaxe e estilo SQL (sqlfluff - dialeto Athena)
+        run: sqlfluff lint sql
+
+      - name: 2. Padrões de nomenclatura e estrutura dos scripts
+        run: python ci/validate_standards.py
+
+      - name: 3. Qualidade do código Python (ruff)
+        run: |
+          ruff check .
+          ruff format --check .
+
+      - name: 4. Testes automatizados (ingestão + transformações Spark)
+        run: pytest -v
