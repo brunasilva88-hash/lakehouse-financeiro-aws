@@ -89,8 +89,15 @@ passando. 📸 **Tire print** (evidência de CI).
 
 ## Parte 2 – Preparar a AWS (console)
 
-Use sempre a mesma região: **us-east-1 (N. Virginia)**, no canto superior direito
-do console.
+Use sempre a mesma região: **us-east-2 (Ohio)**, no canto superior direito do console.
+
+> **Por que Ohio?** Contas criadas no modelo novo da AWS (com "Projetos" no topo do
+> console) ficam presas a uma região definida pelo país do cadastro. Para o Brasil
+> (e todas as Américas) essa região é **us-east-2**. Em qualquer outra região, uma
+> política da própria AWS bloqueia os serviços regionais, como Glue e Athena. Para
+> confirmar a sua: https://settings.aws.com → **Project** → **Additional Info** → **Region**.
+> Contas antigas ou do AWS Academy podem usar outra região; nesse caso, use a sua em
+> todos os lugares onde este guia diz `us-east-2`.
 
 ### 2.1 Criar o bucket do Lakehouse
 
@@ -165,7 +172,7 @@ $env:AWS_SECRET_ACCESS_KEY="SUA_SECRET_KEY"
 # 🎓 só AWS Academy:
 # $env:AWS_SESSION_TOKEN="SEU_SESSION_TOKEN"
 
-$env:AWS_REGION="us-east-1"
+$env:AWS_REGION="us-east-2"
 $env:LAKEHOUSE_BUCKET="lakehouse-financeiro-brunasilva-2026"
 $env:GLUE_ROLE_ARN="arn:aws:iam::123456789012:role/role-glue-lakehouse-financeiro"
 $env:PYTHONPATH="src"
@@ -216,9 +223,10 @@ Pipeline finalizado com sucesso (carga 2026...Z)
 - **S3** → seu bucket: as pastas `legado/`, `raw/`, `trusted/`, `curated/`. 📸
 - **S3** → `raw/_controle/ingestao_ts=.../manifest.json`: o registro de auditoria da
   carga (md5 do arquivo, linhas por aba, commit do Git). 📸
-- **Glue** → **ETL jobs** → `job_financeiro_raw_to_trusted` → aba **Runs**:
-  status *Succeeded*. 📸 Em **Output logs** aparecem as linhas `QUALIDADE {...}`.
-- **Glue** → **Data Catalog** → **Databases**: `db_financeiro_raw`,
+- **Glue** → **Job run monitoring**: lista de execuções do `job_financeiro_raw_to_trusted`
+  com status *Succeeded*. 📸 (Alternativa: **Visual ETL/Notebooks** → *Your jobs* →
+  o job → aba **Runs**.)
+- **Glue** → **Catalog explorer** → **AWSDataCatalog** → **Databases**: `db_financeiro_raw`,
   `db_financeiro_trusted` e `db_financeiro_curated` com as tabelas. 📸
 
 ---
@@ -281,6 +289,12 @@ git remote add origin https://github.com/SEU_USUARIO/lakehouse-financeiro-aws.gi
 git push -u origin main
 ```
 
+> Troque `SEU_USUARIO` pelo seu usuário do GitHub **antes** de rodar. Se já rodou com
+> o texto de exemplo, corrija com
+> `git remote set-url origin https://github.com/SEU_USUARIO_REAL/lakehouse-financeiro-aws.git`
+> e rode o `git push` de novo. Confira com `git log --oneline`: precisa aparecer
+> `(HEAD -> main, origin/main)`.
+
 > O `.gitignore` já impede que `.venv` e arquivos temporários subam.
 > **Nunca** coloque chaves da AWS em arquivos do repositório.
 
@@ -301,14 +315,25 @@ Aba **Variables** → **New repository variable**:
 | Nome | Valor |
 |------|-------|
 | `LAKEHOUSE_BUCKET` | nome do seu bucket |
-| `AWS_REGION` | `us-east-1` |
+| `AWS_REGION` | `us-east-2` |
 | `GLUE_ROLE_ARN` | ARN da role do Glue (ou da LabRole 🎓) |
 
-### 5.3 (Opcional, mas mostra "deploy controlado") Aprovação manual
+### 5.3 Proteger a branch `main` (deploy controlado)
 
-**Settings** → **Environments** → `producao` (é criado no primeiro deploy) →
-**Required reviewers** → adicione você mesma. A partir daí, todo deploy espera
-aprovação antes de mexer na AWS.
+**Settings** → **Rules** → **Rulesets** → **New ruleset** → **New branch ruleset**:
+
+- **Ruleset name**: `protecao-main` · **Enforcement status**: **Active** · Bypass list vazia
+- **Target branches** → **Add target** → **Include default branch**
+- Marque **Require a pull request before merging** (approvals = 0) e
+  **Require status checks to pass** → **Add checks** → `validar`
+- **Create**
+
+A partir daí, nada entra na `main` sem PR e sem o CI verde. Em repositório
+**privado** de conta gratuita, rulesets não são aplicados; deixe o repositório
+público (os secrets continuam ocultos).
+
+> Opcional: em **Settings** → **Environments** → `producao` (criado no primeiro deploy)
+> → **Required reviewers**, você também pode exigir aprovação manual antes de cada deploy.
 
 ### 5.4 Rodar o CD pela primeira vez
 
@@ -333,7 +358,7 @@ Esta parte mostra que o processo é **versionado, validado e auditável**.
 git checkout -b feature/ajuste-indicador-1
 ```
 
-Faça uma alteração pequena, por exemplo um comentário a mais em
+Faça uma alteração real ou pequena, por exemplo um comentário a mais em
 `sql/curated/01_ind_total_pagamento_fornecedor.sql`. Depois:
 
 ```powershell
@@ -341,6 +366,9 @@ git add .
 git commit -m "docs: detalha regra do indicador 1"
 git push -u origin feature/ajuste-indicador-1
 ```
+
+> Mudanças só em `docs/` ou arquivos `.md` passam pelo CI no PR, mas **não** disparam
+> o CD depois do merge (não há o que reprocessar).
 
 No GitHub: **Compare & pull request** → **Create pull request**. O **CI** roda
 sozinho no PR. 📸 Depois clique em **Merge**. O **CD** roda e atualiza as
@@ -382,11 +410,16 @@ Custo estimado por execução completa: **menos de US$ 0,10**. A maior parte é 
 
 Depois da avaliação, para zerar os custos:
 
-1. **Glue** → ETL jobs → apague `job_financeiro_raw_to_trusted`.
-2. **Glue** → Databases → apague os 3 databases `db_financeiro_*`.
+1. **Glue** → **Visual ETL/Notebooks** → *Your jobs* → marque `job_financeiro_raw_to_trusted`
+   → **Actions** → **Delete job(s)**.
+2. **Glue** → **Catalog explorer** → **Databases** → apague os 3 databases `db_financeiro_*`
+   (as tabelas são apagadas junto).
 3. **S3** → bucket → **Empty**. Como o versionamento está ativo, confirme a remoção
    de todas as versões. Depois → **Delete**.
-4. **IAM** → apague o usuário `github-actions-lakehouse` e a role do Glue.
+4. **IAM** → **Usuários** → `github-actions-lakehouse` → desative/exclua a chave de acesso
+   e depois **Excluir** o usuário. **IAM** → **Funções** → `role-glue-lakehouse-financeiro` → **Excluir**.
+5. **GitHub** → **Settings** → **Secrets and variables** → **Actions** → apague os 2 secrets
+   (a chave já não vale, mas é boa prática).
 
 🎓 No AWS Academy, basta encerrar o lab.
 
@@ -405,3 +438,9 @@ Depois da avaliação, para zerar os custos:
 | `HIVE_PARTITION_SCHEMA_MISMATCH` no Athena | Tabela antiga com outro schema | `DROP TABLE` da tabela Trusted e rode `--from catalog` |
 | 🎓 `ExpiredToken` no GitHub Actions | Sessão do Learner Lab expirou | Atualize os 3 secrets com as credenciais novas |
 | Aviso de versão do Glue no console | AWS descontinuando versões antigas | Troque `"GlueVersion": "4.0"` por `"5.0"` em `src/lakehouse/run_glue.py` |
+| `InvalidClientTokenId` no `aws sts get-caller-identity` | Chave colada errada ou texto de exemplo (`SUA_ACCESS_KEY`) | `echo $env:AWS_ACCESS_KEY_ID` deve mostrar `AKIA...`; cole de novo a partir do .csv |
+| `AccessDenied ... with an explicit deny in a service control policy` | Região diferente da região do projeto da conta | Use `us-east-2` (veja a nota da Parte 2) |
+| `Cross-account pass role is not allowed` | `GLUE_ROLE_ARN` com o número de conta de exemplo | Use o ARN real da role (12 dígitos da sua conta) |
+| Glue `AccessDenied` em `s3:PutObject` no `trusted_$folder$` | Ao sobrescrever, o Spark cria um marcador de pasta na raiz do bucket | Na policy da role use `trusted*` (sem a barra), como em `iam/glue-job-policy.json` |
+| Aba **Actions** do GitHub mostra "Get started with GitHub Actions" | O código (com `.github/workflows`) ainda não foi enviado | Confira `git remote -v` e rode `git push -u origin main` |
+| `ModuleNotFoundError` / termo `python` não reconhecido no Windows | Python sem PATH ou alias da Microsoft Store | Reinstale marcando *Add python.exe to PATH* ou desligue os *Aliases de execução de aplicativo* |
