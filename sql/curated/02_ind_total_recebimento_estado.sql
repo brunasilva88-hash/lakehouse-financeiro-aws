@@ -7,6 +7,7 @@ WITH (
     external_location = 's3://{{ bucket }}/curated/ind_total_recebimento_estado/'
 ) AS
 SELECT
+    *,
     COALESCE(c.estado, 'NAO IDENTIFICADO') AS estado,
     COALESCE(c.sigla_uf, 'ND') AS sigla_uf,
     COUNT(*) AS qtd_recebimentos,
